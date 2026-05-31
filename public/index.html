@@ -1,0 +1,275 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>MBR膜污染模拟系统</title>
+  <link rel="stylesheet" href="css/style.css">
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.0/dist/chart.umd.min.js"></script>
+</head>
+<body>
+  <div class="container">
+    <header>
+      <h1>污水处理膜生物反应器污染模拟</h1>
+      <p class="subtitle">Membrane Bioreactor Fouling Simulation</p>
+    </header>
+
+    <div class="main-content">
+      <div class="left-panel">
+        <div class="canvas-container">
+          <canvas id="mbrCanvas" width="800" height="500"></canvas>
+          <div class="canvas-legend">
+            <div class="legend-item">
+              <div class="legend-color clean-water"></div>
+              <span>洁净水</span>
+            </div>
+            <div class="legend-item">
+              <div class="legend-color mixed-liquid"></div>
+              <span>混合液</span>
+            </div>
+            <div class="legend-item">
+              <div class="legend-color membrane"></div>
+              <span>膜丝</span>
+            </div>
+            <div class="legend-item">
+              <div class="legend-color fouling"></div>
+              <span>滤饼层</span>
+            </div>
+            <div class="legend-item">
+              <div class="legend-color irreversible"></div>
+              <span>膜孔堵塞</span>
+            </div>
+            <div class="legend-item">
+              <div class="legend-color bubbles"></div>
+              <span>气泡</span>
+            </div>
+          </div>
+        </div>
+
+        <div class="charts-container">
+          <div class="chart-section">
+            <h3>跨膜压差(TMP)实时曲线</h3>
+            <canvas id="tmpChart"></canvas>
+          </div>
+          <div class="chart-section">
+            <h3>污染热力图</h3>
+            <canvas id="heatmapCanvas" width="400" height="200"></canvas>
+            <div class="heatmap-legend">
+              <span>清洁</span>
+              <div class="heatmap-gradient"></div>
+              <span>严重污染</span>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <div class="control-panel">
+        <div class="control-section">
+          <h3>运行控制</h3>
+          <div class="button-group">
+            <button id="startBtn" class="btn btn-primary">启动</button>
+            <button id="pauseBtn" class="btn btn-warning">暂停</button>
+            <button id="resetBtn" class="btn btn-danger">重置</button>
+          </div>
+          <div class="button-group" style="margin-top: 10px;">
+            <button id="cleanBtn" class="btn btn-info">物理清洗</button>
+            <button id="chemicalCleanBtn" class="btn btn-purple">化学清洗</button>
+          </div>
+        </div>
+
+        <div class="control-section">
+          <h3>参数调节</h3>
+          <div class="parameter-group">
+            <label for="fluxSlider">
+              通量 (Flux): <span id="fluxValue">20</span> L/(m²·h)
+            </label>
+            <input type="range" id="fluxSlider" min="5" max="50" value="20" step="1">
+            <div class="parameter-hint">阈值35以上会产生不可逆污染</div>
+          </div>
+          <div class="parameter-group">
+            <label for="aerationSlider">
+              曝气强度: <span id="aerationValue">5</span> m³/(m²·h)
+            </label>
+            <input type="range" id="aerationSlider" min="0" max="10" value="5" step="0.5">
+            <div class="parameter-hint">影响剪切力和滤饼层冲刷</div>
+          </div>
+        </div>
+
+        <div class="control-section">
+          <h3>阻力分布</h3>
+          <div id="resistanceDistribution" class="resistance-distribution">
+            <div class="resistance-bar">
+              <div class="resistance-segment membrane" style="width: 100%"></div>
+            </div>
+            <div class="resistance-legend">
+              <span>膜: 100%</span>
+              <span>滤饼: 0%</span>
+              <span>浓差极化: 0%</span>
+              <span>不可逆: 0%</span>
+            </div>
+          </div>
+        </div>
+
+        <div class="control-section">
+          <h3>实时数据</h3>
+          <div class="data-display">
+            <div class="data-item">
+              <span class="data-label">跨膜压差 (TMP):</span>
+              <span id="tmpValue" class="data-value">0.00</span>
+              <span class="data-unit">kPa</span>
+            </div>
+            <div class="data-item">
+              <span class="data-label">总阻力:</span>
+              <span id="totalResistance" class="data-value">1.00</span>
+              <span class="data-unit">×10¹² m⁻¹</span>
+            </div>
+            <div class="data-item">
+              <span class="data-label">滤饼层阻力:</span>
+              <span id="cakeResistance" class="data-value">0.00</span>
+              <span class="data-unit">×10¹² m⁻¹</span>
+            </div>
+            <div class="data-item">
+              <span class="data-label">浓差极化阻力:</span>
+              <span id="cpResistance" class="data-value">0.00</span>
+              <span class="data-unit">×10¹² m⁻¹</span>
+            </div>
+            <div class="data-item">
+              <span class="data-label">不可逆阻力:</span>
+              <span id="irreversibleResistance" class="data-value danger">0.00</span>
+              <span class="data-unit">×10¹² m⁻¹</span>
+            </div>
+            <div class="data-item">
+              <span class="data-label">滤饼层厚度:</span>
+              <span id="cakeThickness" class="data-value">0.0</span>
+              <span class="data-unit">μm</span>
+            </div>
+            <div class="data-item">
+              <span class="data-label">剪切应力:</span>
+              <span id="shearStress" class="data-value">0.000</span>
+              <span class="data-unit">Pa</span>
+            </div>
+            <div class="data-item">
+              <span class="data-label">净沉积速率:</span>
+              <span id="netDepositionRate" class="data-value">0.0</span>
+              <span class="data-unit">nm/s</span>
+            </div>
+            <div class="data-item">
+              <span class="data-label">模拟时间:</span>
+              <span id="simTime" class="data-value">0</span>
+              <span class="data-unit">s</span>
+            </div>
+          </div>
+        </div>
+
+        <div class="control-section">
+          <h3>系统状态</h3>
+          <div class="status-display">
+            <div class="status-item">
+              <span class="status-label">运行状态:</span>
+              <span id="runningStatus" class="status-value stopped">已停止</span>
+            </div>
+            <div class="status-item">
+              <span class="status-label">清洗状态:</span>
+              <span id="cleaningStatus" class="status-value">未清洗</span>
+            </div>
+            <div class="status-item">
+              <span class="status-label">滤饼颗粒数:</span>
+              <span id="particleCount" class="status-value">0</span>
+            </div>
+            <div class="status-item">
+              <span class="status-label">膜孔堵塞颗粒:</span>
+              <span id="poreBlockedCount" class="status-value">0</span>
+            </div>
+          </div>
+        </div>
+
+        <div class="control-section">
+          <h3>数据记录</h3>
+          <div class="button-group">
+            <button id="snapshotBtn" class="btn btn-secondary">保存快照</button>
+            <button id="viewLogsBtn" class="btn btn-secondary">查看日志</button>
+          </div>
+        </div>
+
+        <div class="control-section">
+          <h3>清洗优化</h3>
+          <div class="button-group">
+            <button id="optimizeCleaningBtn" class="btn btn-info">优化清洗周期</button>
+            <button id="viewChemicalsBtn" class="btn btn-purple">化学品推荐</button>
+          </div>
+          <div id="cleaningOptimization" class="cleaning-optimization hidden">
+            <div class="optimization-result">
+              <div class="opt-item">
+                <span class="opt-label">物理清洗周期:</span>
+                <span id="physicalInterval" class="opt-value">-</span>
+              </div>
+              <div class="opt-item">
+                <span class="opt-label">化学清洗周期:</span>
+                <span id="chemicalInterval" class="opt-value">-</span>
+              </div>
+              <div class="opt-item">
+                <span class="opt-label">预计月成本:</span>
+                <span id="monthlyCost" class="opt-value">-</span>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <div id="logsModal" class="modal hidden">
+      <div class="modal-content">
+        <div class="modal-header">
+          <h2>操作日志</h2>
+          <button id="closeModal" class="btn btn-danger">关闭</button>
+        </div>
+        <div class="modal-body">
+          <table id="logsTable">
+            <thead>
+              <tr>
+                <th>时间</th>
+                <th>通量</th>
+                <th>曝气强度</th>
+                <th>TMP</th>
+                <th>总阻力</th>
+                <th>滤饼层厚度</th>
+                <th>不可逆阻力</th>
+                <th>剪切应力</th>
+              </tr>
+            </thead>
+            <tbody id="logsBody"></tbody>
+          </table>
+        </div>
+      </div>
+    </div>
+
+    <div id="chemicalsModal" class="modal hidden">
+      <div class="modal-content">
+        <div class="modal-header">
+          <h2>化学品推荐</h2>
+          <button id="closeChemicalsModal" class="btn btn-danger">关闭</button>
+        </div>
+        <div class="modal-body">
+          <div id="chemicalsList" class="chemicals-list"></div>
+          <div class="chemicals-summary">
+            <div class="summary-item">
+              <span class="summary-label">基础费用:</span>
+              <span id="baseCost" class="summary-value">-</span>
+            </div>
+            <div class="summary-item">
+              <span class="summary-label">化学品费用:</span>
+              <span id="chemicalsCost" class="summary-value">-</span>
+            </div>
+            <div class="summary-item total">
+              <span class="summary-label">总费用:</span>
+              <span id="totalChemicalsCost" class="summary-value">-</span>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <script src="js/app.js"></script>
+</body>
+</html>
